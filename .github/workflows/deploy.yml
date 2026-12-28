@@ -42,6 +42,11 @@ jobs:
         # API that static/js/search.js imports.
         run: npx -y pagefind@1.5.2 --site public
 
+      - name: Generate and verify Markdown pages and llms.txt
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+          bash scripts/llms-md.sh public https://reference-architecture.ai
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:

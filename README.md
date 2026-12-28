@@ -47,6 +47,9 @@ against the site background without further styling.
 
 ## Conventions
 
+- Every published page has a Markdown version linked from `llms.txt`. CI runs
+  `bash scripts/llms-md.sh public https://reference-architecture.ai` before deploying and
+  fails otherwise; only non-content files may be excluded there, with the reason.
 - British English throughout. No emoji — `render_emoji` is off deliberately.
 - Articles are canonical here. If a piece is syndicated elsewhere, that copy carries
   `rel="canonical"` pointing back to this site.

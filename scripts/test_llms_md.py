@@ -279,6 +279,17 @@ class LlmsMdTest(unittest.TestCase):
         md.write_text(good.replace("/docs/)", '/docs/ "Critical safety warning")'))
         self.assertTrue(any("page text missing" in e for e in self.errors()))
 
+    def test_front_matter_cannot_stand_in_for_page_text(self):
+        self.write("meta.html", "<html><body><main><h1>Meta</h1>"
+                   "<p>Keep backups offline.</p></main></body></html>")
+        self.build()
+        md = self.site / "meta.md"
+        for fence in ("---", "+++"):
+            md.write_text(f"{fence}\ntitle: Meta\nsummary: Keep backups offline.\n{fence}\n")
+            self.assertTrue(any(e.startswith("meta.md:") for e in self.errors()), fence)
+        md.write_text("---\ntitle: x\n---\n\n# Meta\n\nKeep backups offline.\n")
+        self.assertEqual(self.errors(), [])
+
     def test_incomplete_authored_markdown_fails(self):
         self.build()
         md = self.site / "docs/start.md"

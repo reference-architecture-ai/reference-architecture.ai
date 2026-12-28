@@ -622,8 +622,13 @@ def local_paths(base, links):
             for u in urls if u.netloc == urlsplit(base).netloc}
 
 
+# Front matter is metadata that no reader sees.
+FRONT_MATTER = re.compile(r"\A\ufeff?\s*^(---|\+\+\+)[ \t]*$.*?^(?:\1|\.\.\.)[ \t]*$", re.M | re.S)
+
+
 def markdown_error(body, tree):
     """Why this Markdown is not a version of the page, or None."""
+    body = FRONT_MATTER.sub("", body)
     content = re.sub(r"^(#.*|Source:.*)$", "", body, flags=re.M).strip()
     # A page that consists of headings only is not empty.
     if not body.strip() or (not content and visible_words(tree) - words(body)):

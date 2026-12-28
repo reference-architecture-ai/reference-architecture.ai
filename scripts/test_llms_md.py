@@ -247,6 +247,41 @@ class LlmsMdTest(unittest.TestCase):
         self.build()
         self.assertEqual(self.errors(), [])
 
+    def test_markdown_syntax_cannot_stand_in_for_missing_text(self):
+        self.write("syn.html", "<html><body><main><h1>Syn</h1><pre><code class=\"language-rust\">"
+                   "let x = 1;</code></pre><p>rust</p><p><a href=\"/docs/\">Read</a></p>"
+                   "<p>docs</p></main></body></html>")
+        self.build()
+        self.assertEqual(self.errors(), [])
+        md = self.site / "syn.md"
+        good = md.read_text()
+        for lost in ("\nrust\n", "\ndocs\n"):
+            md.write_text(good.replace(lost, "\n", 1))
+            self.assertTrue(any("page text missing" in e for e in self.errors()), lost)
+
+    def test_literal_link_syntax_in_page_text_is_not_a_link(self):
+        self.write("lit.html", "<html><body><main><h1>Lit</h1>"
+                   "<p>see [docs](https://example.org/x) here</p></main></body></html>")
+        self.build()
+        self.assertIn("see [docs]\\(https://example.org/x) here", (self.site / "lit.md").read_text())
+        self.assertEqual(self.errors(), [])
+
+    def test_incomplete_authored_markdown_fails(self):
+        self.build()
+        md = self.site / "docs/start.md"
+        md.write_text(md.read_text().replace("- second item", ""))
+        errors = llms_md.check(self.site, BASE, [], authored=["docs/*"])[1]
+        self.assertTrue(any("page text missing" in e for e in errors), errors)
+
+    def test_same_page_fragment_is_kept_and_checked(self):
+        self.write("jump.html", "<html><body><main><h1>Jump</h1><p><a href=\"#setup\">Setup</a></p>"
+                   "</main></body></html>")
+        self.build()
+        self.assertIn("[Setup](https://example.test/jump.html#setup)",
+                      (self.site / "jump.md").read_text())
+        self.assertEqual(self.errors(),
+                         ["jump.md: broken link https://example.test/jump.html#setup"])
+
     def test_new_page_without_markdown_fails(self):
         self.build()
         self.write("new/index.html", PAGE.format(title="New"))

@@ -137,8 +137,8 @@ def spaced(kids):
 
 
 def plain_text(text, space):
-    """Page text as Markdown: no tags, and no literal fence that opens a code block."""
-    text = re.sub(space, " ", text).replace("<", "\\<")
+    """Page text as Markdown: no tags, and no literal fence or link syntax."""
+    text = re.sub(space, " ", text).replace("<", "\\<").replace("](", "]\\(")
     return re.sub(r"```+|~~~+", lambda run: "".join("\\" + c for c in run[0]), text)
 
 
@@ -188,7 +188,7 @@ def code_span(node):
 def target(node):
     """The href of a link that leads somewhere, else ''."""
     href = node.attrs.get("href") or ""
-    return "" if href.startswith(("#", "javascript:")) else href
+    return "" if href in ("#", "#top") or href.startswith("javascript:") else href
 
 
 def decorate(node, core, base):
@@ -442,15 +442,37 @@ def text_blocks(tree):
 
 
 def letters(text):
-    """Text reduced to letters and digits, without link and image targets."""
-    text = re.sub(r"<https?://[^>\s]*>|\]\([^)\s]*\)", "", text)
+    """Text reduced to letters and digits."""
     return "".join(re.findall(r"[^\W_]+", text.lower()))
+
+
+FENCE = re.compile(r"^([ \t>]*(?:(?:[-*]|\d+\.)[ \t]+)?)(```+|~~~+)[^\n]*\n(.*?)^[ \t>]*\2[ \t]*$",
+                   re.M | re.S)
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n\s*\n).)+?)(?<!`)\1(?!`)", re.S)
+
+
+def rendered(markdown):
+    """What a reader of the Markdown sees: no targets, fences, numbering or footer."""
+    code = []
+
+    def keep(text):
+        code.append(text)
+        return f"\x00{len(code) - 1}\x00"
+
+    text = re.sub(r"\nSource: \S+\s*\Z", "", markdown)
+    text = FENCE.sub(lambda m: keep(m[3]), text)
+    text = CODE_SPAN.sub(lambda m: keep(m[2]), text)
+    text = re.sub(r"<https?://[^>\s]*>", "", text)
+    for _ in range(3):  # linked images nest one level
+        text = re.sub(r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\([^()\s]*(?:\([^()\s]*\))?[^()\s]*\)",
+                      r"\1", text)
+    text = re.sub(r"^([ \t>]*)\d+\.[ \t]+", r"\1", text, flags=re.M)
+    return re.sub("\x00(\\d+)\x00", lambda m: code[int(m[1])], text)
 
 
 def missing_block(tree, markdown):
     """The first block of page text that the Markdown lacks or has out of order."""
-    # The footer URL must not stand in for a missing last block.
-    have, start = letters(re.sub(r"\nSource: \S+\s*\Z", "", markdown)), 0
+    have, start = letters(rendered(markdown)), 0
     for text in text_blocks(tree):
         want = letters(text)
         found = have.find(want, start)
@@ -592,7 +614,7 @@ def local_paths(base, links):
             for u in urls if u.netloc == urlsplit(base).netloc}
 
 
-def markdown_error(body, tree, authored):
+def markdown_error(body, tree):
     """Why this Markdown is not a version of the page, or None."""
     content = re.sub(r"^(#.*|Source:.*)$", "", body, flags=re.M).strip()
     # A page that consists of headings only is not empty.
@@ -603,8 +625,7 @@ def markdown_error(body, tree, authored):
     want = visible_words(tree)
     if want and len(want & words(body)) / len(want) < 0.8:
         return "does not correspond to its page"
-    # Generated Markdown must be complete; hand-written Markdown may reword.
-    lost = None if authored else missing_block(tree, body)
+    lost = missing_block(tree, body)
     return f"incomplete, page text missing: {lost!r}" if lost else None
 
 
@@ -614,7 +635,7 @@ def page_errors(site, base, page, authored, broken, aggregate=()):
     if not md.is_file():
         return [f"{url or '/'}: no Markdown version ({md_rel})"]
     body = md.read_text(encoding="utf-8")
-    problem = markdown_error(body, tree, is_authored(site, path, md_rel, authored))
+    problem = markdown_error(body, tree)
     errors = [f"{md_rel}: {problem}"] if problem else []
     # An aggregate page repeats other pages, each of which has its links checked.
     rel = path.relative_to(site).as_posix()

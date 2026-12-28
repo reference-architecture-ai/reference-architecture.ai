@@ -266,6 +266,19 @@ class LlmsMdTest(unittest.TestCase):
         self.assertIn("see [docs]\\(https://example.org/x) here", (self.site / "lit.md").read_text())
         self.assertEqual(self.errors(), [])
 
+    def test_invisible_metadata_cannot_stand_in_for_missing_text(self):
+        self.write("hide.html", "<html><body><main><h1>Hide</h1><p>Critical safety warning</p>"
+                   "<p><a href=\"/docs/\">Read</a></p></main></body></html>")
+        self.build()
+        md = self.site / "hide.md"
+        good = md.read_text().replace("Critical safety warning", "")
+        for hidden in ('[unused]: https://example.test/ (Critical safety warning)',
+                       '[unused]: https://example.test/\n  "Critical safety warning"'):
+            md.write_text(good.replace("# Hide", "# Hide\n\n" + hidden))
+            self.assertTrue(any("page text missing" in e for e in self.errors()), hidden)
+        md.write_text(good.replace("/docs/)", '/docs/ "Critical safety warning")'))
+        self.assertTrue(any("page text missing" in e for e in self.errors()))
+
     def test_incomplete_authored_markdown_fails(self):
         self.build()
         md = self.site / "docs/start.md"

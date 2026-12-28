@@ -138,7 +138,7 @@ def spaced(kids):
 
 def plain_text(text, space):
     """Page text as Markdown: no tags, and no literal fence or link syntax."""
-    text = re.sub(space, " ", text).replace("<", "\\<").replace("](", "]\\(")
+    text = re.sub(space, " ", text).replace("<", "\\<").replace("](", "]\\(").replace("]:", "]\\:")
     return re.sub(r"```+|~~~+", lambda run: "".join("\\" + c for c in run[0]), text)
 
 
@@ -451,6 +451,14 @@ FENCE = re.compile(r"^([ \t>]*(?:(?:[-*]|\d+\.)[ \t]+)?)(```+|~~~+)[^\n]*\n(.*?)
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n\s*\n).)+?)(?<!`)\1(?!`)", re.S)
 
 
+TITLE = r"""(?:"[^"]*"|'[^']*'|\([^()]*\))"""
+# [label]: target "title" is metadata that no reader sees.
+DEFINITION = re.compile(r"^[ \t>]*(?:(?:[-*]|\d+\.)[ \t]+)?\[(?:\\.|[^\[\]\\])+\]:[ \t]*\n?[ \t]*"
+                        r"(?:<[^<>\n]*>|\S+)(?:[ \t]*\n?[ \t]*" + TITLE + r")?[ \t]*$", re.M)
+INLINE_LINK = re.compile(r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(\s*[^()\s]*(?:\([^()\s]*\))?[^()\s]*"
+                         r"(?:\s+" + TITLE + r")?\s*\)")
+
+
 def rendered(markdown):
     """What a reader of the Markdown sees: no targets, fences, numbering or footer."""
     code = []
@@ -463,9 +471,9 @@ def rendered(markdown):
     text = FENCE.sub(lambda m: keep(m[3]), text)
     text = CODE_SPAN.sub(lambda m: keep(m[2]), text)
     text = re.sub(r"<https?://[^>\s]*>", "", text)
+    text = DEFINITION.sub("", text)
     for _ in range(3):  # linked images nest one level
-        text = re.sub(r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\([^()\s]*(?:\([^()\s]*\))?[^()\s]*\)",
-                      r"\1", text)
+        text = INLINE_LINK.sub(r"\1", text)
     text = re.sub(r"^([ \t>]*)\d+\.[ \t]+", r"\1", text, flags=re.M)
     return re.sub("\x00(\\d+)\x00", lambda m: code[int(m[1])], text)
 
